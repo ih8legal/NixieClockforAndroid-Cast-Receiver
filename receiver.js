@@ -22,9 +22,9 @@
     brightness: 100,
     effect: 0, // 0 instant, 3 full sweep, 4 count up, 5 count down (1 and 2 were removed)
     wave: false,
-    animSpeed: 100,
     hoursSpeed: 100,
     minutesSpeed: 100,
+    secondsSpeed: 100,
     antiPoison: 0, // minutes, 0 = off
     nightMode: 0, // 0 off, 1 schedule
     nightDim: 15,
@@ -145,8 +145,8 @@
   }
 
   function tubeSpeed(index) {
-    const extra = index < 2 ? cfg.hoursSpeed : index < 4 ? cfg.minutesSpeed : 100;
-    return Math.max(((cfg.animSpeed / 100) * extra) / 100, 0.1);
+    const percent = index < 2 ? cfg.hoursSpeed : index < 4 ? cfg.minutesSpeed : cfg.secondsSpeed;
+    return Math.max(percent / 100, 0.1);
   }
 
   function begin(tube, index, to, rawEffect, startMs) {
@@ -264,7 +264,7 @@
     const nowMs = Date.now();
     const t = timeParts(new Date(nowMs < demoUntil ? nowMs + demoMinutes * 60000 : nowMs));
 
-    const speed = Math.max(cfg.animSpeed / 100, 0.1);
+    const speed = Math.max((cfg.hoursSpeed + cfg.minutesSpeed + cfg.secondsSpeed) / 300, 0.1);
     waveMs = Math.max(Math.floor(WAVE_MS / speed), 8);
 
     fillWanted(t, nowMs);
