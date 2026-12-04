@@ -11,7 +11,7 @@ Plain static files, no build step: `index.html`, `style.css`, `receiver.js` and 
 Pushing to `main` deploys the site to GitHub Pages
 (Settings > Pages > Source: **GitHub Actions**). It is then served at:
 
-    https://ih8legal.github.io/NixieClockforAndroid-Cast-Reciver/
+    https://ih8legal.github.io/NixieClockforAndroid-Cast-Receiver/
 
 Open that address in a normal browser to check it shows a live clock. Settings can be tried with URL
 parameters, for example `?effect=4&wave=1&showSeconds=1&use24h=1&leadingZero=1`.
