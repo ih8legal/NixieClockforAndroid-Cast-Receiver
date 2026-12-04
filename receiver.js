@@ -20,9 +20,11 @@
     blinkColons: true,
     drift: true,
     brightness: 100,
-    effect: 0, // 0 instant, 1 crossfade, 2 slot roll, 3 full sweep, 4 count up, 5 count down
+    effect: 0, // 0 instant, 3 full sweep, 4 count up, 5 count down (1 and 2 were removed)
     wave: false,
     animSpeed: 100,
+    hoursSpeed: 100,
+    minutesSpeed: 100,
     antiPoison: 0, // minutes, 0 = off
     nightMode: 0, // 0 off, 1 schedule
     nightDim: 15,
@@ -56,7 +58,6 @@
   const HIDDEN = -2;
   const UNSET = -3;
   const KIND_NONE = 0;
-  const KIND_FADE = 1;
   const KIND_ROLL = 2;
   const IMG_H = 512;
   const DIGIT_W = 384;
@@ -65,10 +66,9 @@
   const COLON_ADVANCE = 112;
   const DOT_OFFSET_Y = 78;
   const COLON_DIM = 0.15;
-  const FADE_MS = 400;
   const STEP_MS = 60;
   const WAVE_MS = 110;
-  const DEMO_MS = 2500;
+  const DEMO_MS = 60000; // a played effect keeps the time one minute ahead for this long
   const NIGHT_PREVIEW_MS = 4000;
   const TOTAL_IMAGES = 11;
 
@@ -111,15 +111,14 @@
 
   // ---- Tubes ----
   const tubes = [];
-  for (let i = 0; i < 6; i += 1) tubes.push({ target: UNSET, prev: BLANK, startMs: 0, kind: KIND_NONE, steps: [] });
+  for (let i = 0; i < 6; i += 1) tubes.push({ target: UNSET, prev: BLANK, startMs: 0, kind: KIND_NONE, steps: [], stepMs: STEP_MS });
   const want = new Array(6).fill(HIDDEN);
-  const demoDigits = new Array(6).fill(0);
   let demoUntil = 0;
+  let demoMinutes = 0;
+  let demoEffect = 0;
   let nightPreviewUntil = 0;
   let cycleRequested = false;
   let lastMinuteKey = -1;
-  let stepMs = STEP_MS;
-  let fadeMs = FADE_MS;
   let waveMs = WAVE_MS;
 
   function fillWanted(t, nowMs) {
@@ -139,34 +138,27 @@
       want[4] = HIDDEN;
       want[5] = HIDDEN;
     }
-    if (nowMs < demoUntil) {
-      for (let i = 0; i < 6; i += 1) if (want[i] >= 0) want[i] = demoDigits[i];
-    }
   }
 
   function stagger(order) {
     return cfg.wave ? order * waveMs : 0;
   }
 
-  function begin(tube, to, effect, startMs) {
+  function tubeSpeed(index) {
+    const extra = index < 2 ? cfg.hoursSpeed : index < 4 ? cfg.minutesSpeed : 100;
+    return Math.max(((cfg.animSpeed / 100) * extra) / 100, 0.1);
+  }
+
+  function begin(tube, index, to, rawEffect, startMs) {
+    // Crossfade (1) and slot roll (2) were removed; old saved values map to the closest kept effect.
+    const effect = rawEffect === 1 ? 0 : rawEffect === 2 ? 4 : rawEffect;
+    tube.stepMs = Math.max(Math.floor(STEP_MS / tubeSpeed(index)), 8);
     tube.prev = tube.target;
     tube.target = to;
     tube.startMs = startMs;
     tube.kind = KIND_NONE;
     if (to === BLANK) return;
     switch (effect) {
-      case 1:
-        tube.kind = KIND_FADE;
-        break;
-      case 2: {
-        const from = tube.prev;
-        const count = from >= 0 ? (to - from + 10) % 10 : 0;
-        if (count > 0) {
-          tube.steps = Array.from({ length: count }, (_, i) => (from + 1 + i) % 10);
-          tube.kind = KIND_ROLL;
-        }
-        break;
-      }
       case 3:
         tube.steps = Array.from({ length: 10 }, (_, i) => i);
         if (to !== 9) tube.steps.push(to);
@@ -203,9 +195,9 @@
       } else if (tube.target === UNSET) {
         tube.target = target;
       } else if (cycle && target >= 0) {
-        begin(tube, target, 3, nowMs + stagger(order++));
+        begin(tube, i, target, 3, nowMs + stagger(order++));
       } else if (target !== tube.target) {
-        begin(tube, target, cfg.effect, nowMs + stagger(order++));
+        begin(tube, i, target, nowMs < demoUntil ? demoEffect : cfg.effect, nowMs + stagger(order++));
       }
     }
   }
@@ -237,23 +229,11 @@
 
   function drawTube(tube, cx, nowMs) {
     const t = nowMs - tube.startMs;
-    if (tube.kind === KIND_FADE) {
-      if (t < 0) {
-        glyph(tube.prev, cx, 1);
-      } else if (t >= fadeMs) {
-        tube.kind = KIND_NONE;
-        glyph(tube.target, cx, 1);
-      } else {
-        const e = t / fadeMs;
-        const smooth = e * e * (3 - 2 * e);
-        glyph(tube.prev, cx, 1 - smooth);
-        glyph(tube.target, cx, smooth);
-      }
-    } else if (tube.kind === KIND_ROLL) {
+    if (tube.kind === KIND_ROLL) {
       if (t < 0) {
         glyph(tube.prev, cx, 1);
       } else {
-        const index = Math.floor(t / stepMs);
+        const index = Math.floor(t / tube.stepMs);
         if (index >= tube.steps.length) {
           tube.kind = KIND_NONE;
           glyph(tube.target, cx, 1);
@@ -282,11 +262,9 @@
     if (loaded < TOTAL_IMAGES) return false;
 
     const nowMs = Date.now();
-    const t = timeParts(new Date(nowMs));
+    const t = timeParts(new Date(nowMs < demoUntil ? nowMs + demoMinutes * 60000 : nowMs));
 
     const speed = Math.max(cfg.animSpeed / 100, 0.1);
-    stepMs = Math.max(Math.floor(STEP_MS / speed), 8);
-    fadeMs = Math.max(Math.floor(FADE_MS / speed), 16);
     waveMs = Math.max(Math.floor(WAVE_MS / speed), 8);
 
     fillWanted(t, nowMs);
@@ -380,12 +358,11 @@
     if (!data || typeof data !== 'object') return;
 
     if (data.command === 'demo') {
-      for (let i = 0; i < 6; i += 1) demoDigits[i] = Math.floor(Math.random() * 10);
-      demoDigits[0] = 1;
-      demoDigits[1] = 1 + Math.floor(Math.random() * 2);
-      demoDigits[2] = Math.floor(Math.random() * 6);
-      demoDigits[4] = Math.floor(Math.random() * 6);
-      demoUntil = Date.now() + DEMO_MS;
+      const now = Date.now();
+      if (now >= demoUntil) demoMinutes = 0;
+      demoMinutes += 1;
+      demoEffect = typeof data.effect === 'number' ? data.effect : cfg.effect;
+      demoUntil = now + DEMO_MS;
       update();
       kick(DEMO_MS + 50);
     } else if (data.command === 'cycle') {
