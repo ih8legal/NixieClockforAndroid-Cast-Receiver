@@ -26,7 +26,7 @@ jobs:
       - name: Collect site files
         run: |
           mkdir _site
-          cp -r index.html style.css receiver.js img NOTICE.md _site/
+          cp -r index.html style.css receiver.js privacy.html img NOTICE.md _site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
